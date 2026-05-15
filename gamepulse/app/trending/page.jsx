@@ -1,514 +1,388 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import {
-  TrendingUp, LayoutGrid, List, RefreshCw,
-  Flame, Filter, ChevronDown, Search,
-  Zap, AlertCircle, Clock,
+  TrendingUp, LayoutGrid, List,
+  Flame, Search, Zap, Clock, Users,
 } from 'lucide-react'
-import TrendingCard, { TrendingRow, TrendingCardSkeleton } from '@/components/TrendingCard'
 
-/* ─── Page metadata (exported for Next.js — works with 'use client' via a separate metadata file) ── */
-// Note: For full SSR metadata, create app/trending/layout.jsx with metadata export
-
-/* ─── Genre filter tabs ──────────────────────────────────────────── */
-const GENRES = [
-  { id: 'all',        label: 'All Games'   },
-  { id: 'action',     label: 'Action'      },
-  { id: 'fps',        label: 'FPS'         },
-  { id: 'moba',       label: 'MOBA'        },
-  { id: 'rpg',        label: 'RPG'         },
-  { id: 'survival',   label: 'Survival'    },
-  { id: 'sports',     label: 'Sports'      },
-  { id: 'strategy',   label: 'Strategy'    },
-]
-
-/* ─── Sort options ───────────────────────────────────────────────── */
-const SORT_OPTIONS = [
-  { id: 'pulse',      label: 'Pulse Score' },
-  { id: 'players',    label: 'Players Now' },
-  { id: 'peak',       label: '24h Peak'    },
-  { id: 'trending',   label: 'Trending ▲'  },
-]
-
-/* ─── Fallback static data (shown while API loads / if API fails) ── */
+/* ─── Fallback data — always renders even with no API ────────────── */
 const FALLBACK_GAMES = [
-  { rank:1,  appId:'730',    name:'Counter-Strike 2',    playerCount:1218432, peakToday:1543210, change:'+8%',  rankChange:0,  pulseScore:98, genre:'FPS',      tags:['Competitive','Shooter'], isHot:true  },
-  { rank:2,  appId:'578080', name:'PUBG: Battlegrounds',  playerCount:412890,  peakToday:589320,  change:'-3%',  rankChange:-1, pulseScore:74, genre:'Battle Royale', tags:['Survival'],      isHot:false },
-  { rank:3,  appId:'1172470',name:'Apex Legends',         playerCount:389200,  peakToday:521000,  change:'+5%',  rankChange:1,  pulseScore:81, genre:'FPS',      tags:['Battle Royale'],         isHot:false },
-  { rank:4,  appId:'1245620',name:'ELDEN RING',           playerCount:287430,  peakToday:320100,  change:'+22%', rankChange:3,  pulseScore:94, genre:'RPG',      tags:['Souls-like','Open World'],isHot:true  },
-  { rank:5,  appId:'1599340',name:'Lost Ark',             playerCount:241870,  peakToday:318900,  change:'+1%',  rankChange:0,  pulseScore:65, genre:'RPG',      tags:['MMORPG','Action'],        isHot:false },
-  { rank:6,  appId:'252950', name:'Rocket League',        playerCount:198430,  peakToday:267810,  change:'+4%',  rankChange:0,  pulseScore:72, genre:'Sports',   tags:['Cars','Competitive'],    isHot:false },
-  { rank:7,  appId:'813780', name:'Age of Empires II',    playerCount:187200,  peakToday:221540,  change:'+11%', rankChange:2,  pulseScore:78, genre:'Strategy', tags:['RTS','Historical'],      isHot:false },
-  { rank:8,  appId:'1091500',name:'Cyberpunk 2077',       playerCount:164320,  peakToday:198760,  change:'+7%',  rankChange:1,  pulseScore:83, genre:'RPG',      tags:['Open World','Sci-Fi'],   isHot:false },
-  { rank:9,  appId:'570',    name:'Dota 2',               playerCount:612400,  peakToday:780200,  change:'-2%',  rankChange:-2, pulseScore:88, genre:'MOBA',     tags:['Strategy'],              isHot:false },
-  { rank:10, appId:'440',    name:'Team Fortress 2',      playerCount:98320,   peakToday:134500,  change:'+3%',  rankChange:0,  pulseScore:59, genre:'FPS',      tags:['Team','Classic'],        isHot:false },
-  { rank:11, appId:'1238810',name:'Battlefield 2042',     playerCount:87430,   peakToday:112340,  change:'+9%',  rankChange:1,  pulseScore:61, genre:'FPS',      tags:['Military','Multiplayer'],isHot:false },
-  { rank:12, appId:'1938090',name:'Call of Duty HQ',      playerCount:76540,   peakToday:98230,   change:'+2%',  rankChange:0,  pulseScore:58, genre:'FPS',      tags:['Military','Competitive'],isHot:false },
+  { rank:1,  appId:'730',     name:'Counter-Strike 2',      playerCount:1218432, peakToday:1543210, change:'+8%',  pulseScore:98, genre:'FPS',           isHot:true  },
+  { rank:2,  appId:'570',     name:'Dota 2',                playerCount:612400,  peakToday:780200,  change:'-2%',  pulseScore:88, genre:'MOBA',          isHot:false },
+  { rank:3,  appId:'578080',  name:'PUBG: Battlegrounds',   playerCount:412890,  peakToday:589320,  change:'-3%',  pulseScore:74, genre:'Battle Royale', isHot:false },
+  { rank:4,  appId:'1172470', name:'Apex Legends',          playerCount:389200,  peakToday:521000,  change:'+5%',  pulseScore:81, genre:'FPS',           isHot:false },
+  { rank:5,  appId:'1245620', name:'ELDEN RING',            playerCount:287430,  peakToday:320100,  change:'+22%', pulseScore:94, genre:'RPG',           isHot:true  },
+  { rank:6,  appId:'1086940', name:"Baldur's Gate 3",       playerCount:241870,  peakToday:318900,  change:'+9%',  pulseScore:90, genre:'RPG',           isHot:true  },
+  { rank:7,  appId:'252950',  name:'Rocket League',         playerCount:198430,  peakToday:267810,  change:'+4%',  pulseScore:72, genre:'Sports',        isHot:false },
+  { rank:8,  appId:'1091500', name:'Cyberpunk 2077',        playerCount:164320,  peakToday:198760,  change:'+7%',  pulseScore:83, genre:'RPG',           isHot:false },
+  { rank:9,  appId:'813780',  name:'Age of Empires II: DE', playerCount:187200,  peakToday:221540,  change:'+11%', pulseScore:78, genre:'Strategy',      isHot:false },
+  { rank:10, appId:'440',     name:'Team Fortress 2',       playerCount:98320,   peakToday:134500,  change:'+3%',  pulseScore:59, genre:'FPS',           isHot:false },
+  { rank:11, appId:'1599340', name:'Lost Ark',              playerCount:76540,   peakToday:98230,   change:'+2%',  pulseScore:58, genre:'RPG',           isHot:false },
+  { rank:12, appId:'359550',  name:'Rainbow Six Siege',     playerCount:142000,  peakToday:189000,  change:'+7%',  pulseScore:71, genre:'FPS',           isHot:false },
 ]
 
-/* ─── Last updated display ───────────────────────────────────────── */
-function useLastUpdated() {
-  const [time, setTime] = useState('')
-  useEffect(() => {
-    const update = () => {
-      setTime(new Date().toLocaleTimeString('en-US', {
-        hour:   '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      }))
-    }
-    update()
-    const id = setInterval(update, 1000)
-    return () => clearInterval(id)
-  }, [])
-  return time
+const GENRES = ['All', 'FPS', 'RPG', 'MOBA', 'Battle Royale', 'Strategy', 'Sports']
+
+/* ─── Format number helper ───────────────────────────────────────── */
+function fmt(n) {
+  if (!n) return '—'
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  if (n >= 1_000)     return `${(n / 1_000).toFixed(1)}K`
+  return n.toLocaleString()
+}
+
+/* ─── Single game card ───────────────────────────────────────────── */
+function GameCard({ game }) {
+  const [imgOk, setImgOk] = useState(true)
+  const isPos = game.change?.startsWith('+')
+
+  const barColor =
+    game.pulseScore >= 85 ? '#00E5FF' :
+    game.pulseScore >= 65 ? '#A855F7' :
+    game.pulseScore >= 45 ? '#FFD600' : '#FF2D6B'
+
+  const rankBadge =
+    game.rank === 1 ? 'bg-yellow-400/20 border-yellow-400/40 text-yellow-400' :
+    game.rank === 2 ? 'bg-gray-300/15  border-gray-300/40  text-gray-300'   :
+    game.rank === 3 ? 'bg-orange-400/20 border-orange-400/40 text-orange-400' :
+                      'bg-transparent  border-[#1A1A2E]     text-[#4A4A6A]'
+
+  return (
+    <article className="rounded-xl border border-[#1A1A2E] bg-[#0D0D1A] overflow-hidden
+                        flex flex-col hover:-translate-y-1 hover:border-[#00E5FF]/25
+                        hover:shadow-[0_8px_30px_rgba(0,0,0,0.5)] transition-all duration-300">
+
+      {/* Cover */}
+      <div className="relative h-36 bg-[#111122] overflow-hidden flex-shrink-0">
+        {imgOk ? (
+          <img
+            src={`https://cdn.cloudflare.steamstatic.com/steam/apps/${game.appId}/header.jpg`}
+            alt={game.name}
+            className="w-full h-full object-cover"
+            onError={() => setImgOk(false)}
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center"
+               style={{ background: `linear-gradient(135deg, ${barColor}22, #0D0D1A)` }}>
+            <TrendingUp size={28} style={{ color: barColor }} />
+          </div>
+        )}
+
+        {/* Bottom gradient */}
+        <div className="absolute inset-0 pointer-events-none"
+             style={{ background: 'linear-gradient(to top, rgba(13,13,26,0.95) 0%, transparent 55%)' }} />
+
+        {/* Rank badge */}
+        <div className={`absolute bottom-2 left-2 w-8 h-8 rounded-lg flex items-center
+                         justify-center text-xs font-bold border backdrop-blur-sm ${rankBadge}`}>
+          {game.rank <= 3 ? ['🥇','🥈','🥉'][game.rank - 1] : `#${game.rank}`}
+        </div>
+
+        {/* Hot badge */}
+        {game.isHot && (
+          <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5
+                          rounded-md bg-[#FF2D6B]/20 border border-[#FF2D6B]/40 backdrop-blur-sm">
+            <Flame size={10} style={{ color: '#FF2D6B' }} />
+            <span className="text-[10px] font-bold text-[#FF2D6B] uppercase tracking-wide">Hot</span>
+          </div>
+        )}
+      </div>
+
+      {/* Body */}
+      <div className="p-4 flex flex-col gap-3 flex-1">
+        {game.genre && (
+          <span className="text-[10px] font-mono text-[#4A4A6A] uppercase tracking-wider">
+            {game.genre}
+          </span>
+        )}
+
+        <h3 className="text-sm font-bold text-white leading-snug"
+            style={{ fontFamily: "'Orbitron', monospace" }}>
+          {game.name}
+        </h3>
+
+        {/* Pulse Score bar */}
+        <div>
+          <div className="flex justify-between mb-1.5">
+            <span className="text-[10px] font-mono text-[#4A4A6A] uppercase tracking-wider">Pulse Score™</span>
+            <span className="text-xs font-bold font-mono" style={{ color: barColor }}>{game.pulseScore}</span>
+          </div>
+          <div className="h-1 rounded-full bg-[#1A1A2E] overflow-hidden">
+            <div className="h-full rounded-full transition-all duration-1000"
+                 style={{ width: `${game.pulseScore}%`, background: `linear-gradient(90deg, ${barColor}88, ${barColor})` }} />
+          </div>
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="bg-[#080814] rounded-lg p-2.5 border border-[#1A1A2E]">
+            <div className="text-[9px] font-mono text-[#4A4A6A] uppercase tracking-wider mb-1">Playing Now</div>
+            <div className="flex items-center gap-1">
+              <Users size={10} style={{ color: '#00E5FF' }} />
+              <span className="text-sm font-bold font-mono" style={{ color: '#00E5FF' }}>{fmt(game.playerCount)}</span>
+            </div>
+          </div>
+          <div className="bg-[#080814] rounded-lg p-2.5 border border-[#1A1A2E]">
+            <div className="text-[9px] font-mono text-[#4A4A6A] uppercase tracking-wider mb-1">Change</div>
+            <span className="text-sm font-bold font-mono"
+                  style={{ color: isPos ? '#39FF14' : '#FF2D6B' }}>
+              {game.change}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom glow line */}
+      <div className="h-px flex-shrink-0"
+           style={{ background: `linear-gradient(90deg, transparent, ${barColor}, transparent)`, opacity: 0.3 }} />
+    </article>
+  )
 }
 
 /* ─── Trending Page ──────────────────────────────────────────────── */
 export default function TrendingPage() {
-  const [games,       setGames]       = useState(FALLBACK_GAMES)
-  const [filtered,    setFiltered]    = useState(FALLBACK_GAMES)
-  const [loading,     setLoading]     = useState(true)
-  const [error,       setError]       = useState(null)
-  const [view,        setView]        = useState('grid')   // 'grid' | 'list'
-  const [genre,       setGenre]       = useState('all')
-  const [sort,        setSort]        = useState('pulse')
-  const [search,      setSearch]      = useState('')
-  const [refreshing,  setRefreshing]  = useState(false)
-  const [sortOpen,    setSortOpen]    = useState(false)
-  const lastUpdated                   = useLastUpdated()
-  const sortRef                       = useRef(null)
+  const [games,    setGames]    = useState(FALLBACK_GAMES) // ← renders instantly
+  const [filtered, setFiltered] = useState(FALLBACK_GAMES)
+  const [apiLive,  setApiLive]  = useState(false)
+  const [genre,    setGenre]    = useState('All')
+  const [search,   setSearch]   = useState('')
+  const [view,     setView]     = useState('grid')
+  const [updated,  setUpdated]  = useState('Cached data')
 
-  /* ── Fetch trending data ─────────────────────────────────────── */
-  const fetchGames = useCallback(async (showRefresh = false) => {
-    if (showRefresh) setRefreshing(true)
-    else             setLoading(true)
-    setError(null)
-
-    try {
-      const res = await fetch('/api/trending', { cache: 'no-store' })
-      if (!res.ok) throw new Error(`API error ${res.status}`)
-      const data = await res.json()
-      if (data?.games?.length) setGames(data.games)
-      else                      setGames(FALLBACK_GAMES)
-    } catch (err) {
-      console.warn('Trending API unavailable, using fallback data:', err.message)
-      setGames(FALLBACK_GAMES)
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
+  /* ── Try live API in background — never blocks rendering ──────── */
+  useEffect(() => {
+    const tryLive = async () => {
+      try {
+        const res = await fetch('/api/trending', {
+          signal: AbortSignal.timeout(8000),
+          cache: 'no-store',
+        })
+        if (!res.ok) return
+        const data = await res.json()
+        if (Array.isArray(data?.games) && data.games.length > 0) {
+          setGames(data.games)
+          setApiLive(true)
+          setUpdated(new Date().toLocaleTimeString())
+        }
+      } catch {
+        // Keep fallback data — no error shown to user
+      }
     }
+
+    tryLive()
+    const id = setInterval(tryLive, 60_000)
+    return () => clearInterval(id)
   }, [])
 
-  useEffect(() => { fetchGames() }, [fetchGames])
-
-  /* ── Auto-refresh every 60 seconds ──────────────────────────── */
-  useEffect(() => {
-    const id = setInterval(() => fetchGames(true), 60_000)
-    return () => clearInterval(id)
-  }, [fetchGames])
-
-  /* ── Filter + sort whenever deps change ──────────────────────── */
+  /* ── Filter & search ─────────────────────────────────────────── */
   useEffect(() => {
     let list = [...games]
-
-    // Search filter
     if (search.trim()) {
       const q = search.toLowerCase()
       list = list.filter(g =>
         g.name.toLowerCase().includes(q) ||
-        g.genre?.toLowerCase().includes(q) ||
-        g.tags?.some(t => t.toLowerCase().includes(q))
+        g.genre?.toLowerCase().includes(q)
       )
     }
-
-    // Genre filter
-    if (genre !== 'all') {
-      list = list.filter(g =>
-        g.genre?.toLowerCase() === genre ||
-        g.tags?.some(t => t.toLowerCase() === genre)
-      )
+    if (genre !== 'All') {
+      list = list.filter(g => g.genre === genre)
     }
-
-    // Sort
-    list.sort((a, b) => {
-      if (sort === 'pulse')   return b.pulseScore   - a.pulseScore
-      if (sort === 'players') return b.playerCount  - a.playerCount
-      if (sort === 'peak')    return b.peakToday    - a.peakToday
-      if (sort === 'trending') {
-        const pct = g => parseFloat((g.change || '0%').replace('%', ''))
-        return pct(b) - pct(a)
-      }
-      return a.rank - b.rank
-    })
-
     setFiltered(list)
-  }, [games, genre, sort, search])
-
-  /* ── Close sort dropdown on outside click ────────────────────── */
-  useEffect(() => {
-    if (!sortOpen) return
-    const handler = (e) => {
-      if (sortRef.current && !sortRef.current.contains(e.target)) setSortOpen(false)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [sortOpen])
-
-  const hotCount = games.filter(g => g.isHot).length
+  }, [games, genre, search])
 
   return (
-    <div className="page-wrapper py-10">
+    <div className="max-w-7xl mx-auto px-4 sm:px-8 py-10">
 
-      {/* ── Page Header ──────────────────────────────────────────── */}
-      <header className="mb-8 animate-entry">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-4">
-          <div>
-            <p className="section-label mb-2 flex items-center gap-2">
-              <span className="status-online-dot" />
-              Live Steam Data
-            </p>
-            <h1 className="section-title flex items-center gap-3">
-              <TrendingUp className="text-pulse-cyan" size={28} />
-              Trending Games
-            </h1>
-            <p className="text-pulse-subtext font-body text-sm mt-2 max-w-lg">
-              Real-time Steam player counts, ranked by Pulse Score™ — our algorithm
-              that weights momentum, not just raw numbers.
-            </p>
-          </div>
-
-          {/* Stats chips */}
-          <div className="flex flex-wrap gap-2 sm:flex-col sm:items-end">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-pulse-card border border-pulse-border">
-              <Clock size={12} className="text-pulse-muted" />
-              <span className="font-mono text-xs text-pulse-subtext">Updated {lastUpdated}</span>
-            </div>
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-pulse-card border border-pulse-border">
-              <Flame size={12} className="text-pulse-pink" />
-              <span className="font-mono text-xs text-pulse-subtext">{hotCount} games trending hot</span>
-            </div>
-          </div>
+      {/* ── Header ────────────────────────────────────────────────── */}
+      <header className="mb-8">
+        <div className="flex items-center gap-2 mb-2">
+          <span className="w-2 h-2 rounded-full animate-pulse"
+                style={{ background: '#39FF14', boxShadow: '0 0 6px #39FF14' }} />
+          <span className="text-[10px] font-mono tracking-widest uppercase"
+                style={{ color: '#39FF14' }}>
+            {apiLive ? 'Live Steam Data' : 'Cached Data · Loading live…'}
+          </span>
         </div>
 
-        {/* Divider */}
-        <div className="divider-cyan" />
+        <h1 className="text-3xl font-black text-white mb-2 flex items-center gap-3"
+            style={{ fontFamily: "'Orbitron', monospace" }}>
+          <TrendingUp style={{ color: '#00E5FF' }} size={28} />
+          Trending Games
+        </h1>
+
+        <p className="text-sm max-w-lg" style={{ color: '#94A3B8' }}>
+          Real-time Steam player counts ranked by Pulse Score™ — our algorithm
+          that measures momentum, not just raw numbers.
+        </p>
+
+        <div className="flex items-center gap-1.5 mt-3">
+          <Clock size={11} style={{ color: '#4A4A6A' }} />
+          <span className="text-xs font-mono" style={{ color: '#4A4A6A' }}>
+            Last updated: {updated}
+          </span>
+        </div>
       </header>
 
-      {/* ── Controls Bar ─────────────────────────────────────────── */}
-      <div className="animate-entry animate-entry-delay-1 flex flex-col gap-3 mb-6">
-
-        {/* Row 1: Search + Sort + View toggle + Refresh */}
-        <div className="flex flex-wrap items-center gap-3">
-
-          {/* Search */}
-          <div className="relative flex-1 min-w-[180px]">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-pulse-muted pointer-events-none" />
+      {/* ── Controls ──────────────────────────────────────────────── */}
+      <div className="flex flex-col gap-3 mb-6">
+        {/* Search + view toggle */}
+        <div className="flex gap-3">
+          <div className="relative flex-1">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2"
+                    style={{ color: '#4A4A6A', pointerEvents: 'none' }} />
             <input
               type="search"
               placeholder="Search games..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              aria-label="Search trending games"
-              className="w-full pl-9 pr-4 py-2.5 rounded-xl text-sm font-body
-                         bg-pulse-card border border-pulse-border text-pulse-text
-                         placeholder:text-pulse-muted
-                         focus:outline-none focus:border-pulse-cyan/50 focus:ring-1 focus:ring-pulse-cyan/20
-                         transition-all duration-200"
+              className="w-full pl-9 pr-4 py-2.5 rounded-xl text-sm text-white
+                         placeholder:text-[#4A4A6A] outline-none transition-all duration-200"
+              style={{
+                background:   '#0D0D1A',
+                border:       '1px solid #1A1A2E',
+              }}
+              onFocus={e  => e.target.style.borderColor = 'rgba(0,229,255,0.4)'}
+              onBlur={e   => e.target.style.borderColor = '#1A1A2E'}
             />
           </div>
 
-          {/* Sort dropdown */}
-          <div className="relative" ref={sortRef}>
-            <button
-              onClick={() => setSortOpen(prev => !prev)}
-              aria-expanded={sortOpen}
-              aria-haspopup="listbox"
-              aria-label="Sort games"
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-body
-                         bg-pulse-card border border-pulse-border text-pulse-subtext
-                         hover:border-pulse-cyan/30 hover:text-pulse-cyan
-                         transition-all duration-200"
-            >
-              <Filter size={13} />
-              {SORT_OPTIONS.find(s => s.id === sort)?.label}
-              <ChevronDown size={13} className={`transition-transform duration-200 ${sortOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {sortOpen && (
-              <div
-                role="listbox"
-                aria-label="Sort options"
-                className="absolute right-0 top-full mt-2 z-30 w-44
-                           bg-pulse-card border border-pulse-border rounded-xl shadow-card
-                           overflow-hidden animate-entry"
-              >
-                {SORT_OPTIONS.map(opt => (
-                  <button
-                    key={opt.id}
-                    role="option"
-                    aria-selected={sort === opt.id}
-                    onClick={() => { setSort(opt.id); setSortOpen(false) }}
-                    className={`w-full text-left px-4 py-2.5 text-sm font-body
-                                transition-colors duration-150
-                                ${sort === opt.id
-                                  ? 'text-pulse-cyan bg-pulse-cyan/8'
-                                  : 'text-pulse-subtext hover:text-pulse-text hover:bg-white/4'
-                                }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
           {/* View toggle */}
-          <div className="flex items-center rounded-xl border border-pulse-border bg-pulse-card overflow-hidden">
+          <div className="flex rounded-xl overflow-hidden border border-[#1A1A2E] bg-[#0D0D1A]">
             {[
-              { id: 'grid', icon: LayoutGrid, label: 'Grid view'  },
-              { id: 'list', icon: List,       label: 'List view'  },
-            ].map(({ id, icon: Icon, label }) => (
+              { id: 'grid', Icon: LayoutGrid },
+              { id: 'list', Icon: List       },
+            ].map(({ id, Icon }) => (
               <button
                 key={id}
                 onClick={() => setView(id)}
-                aria-label={label}
-                aria-pressed={view === id}
-                className={`flex items-center justify-center w-10 h-10 transition-all duration-200
-                            ${view === id
-                              ? 'bg-pulse-cyan/10 text-pulse-cyan'
-                              : 'text-pulse-muted hover:text-pulse-subtext'
-                            }`}
+                className="px-4 py-2.5 transition-all duration-200"
+                style={{
+                  color:      view === id ? '#00E5FF' : '#4A4A6A',
+                  background: view === id ? 'rgba(0,229,255,0.08)' : 'transparent',
+                }}
               >
                 <Icon size={15} />
               </button>
             ))}
           </div>
-
-          {/* Refresh button */}
-          <button
-            onClick={() => fetchGames(true)}
-            disabled={refreshing}
-            aria-label="Refresh trending data"
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-body
-                       bg-pulse-card border border-pulse-border text-pulse-subtext
-                       hover:border-pulse-cyan/30 hover:text-pulse-cyan
-                       disabled:opacity-50 disabled:cursor-not-allowed
-                       transition-all duration-200"
-          >
-            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
-            <span className="hidden sm:inline">{refreshing ? 'Updating…' : 'Refresh'}</span>
-          </button>
         </div>
 
-        {/* Row 2: Genre filter tabs */}
-        <div
-          className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none"
-          role="tablist"
-          aria-label="Filter by genre"
-        >
+        {/* Genre pills */}
+        <div className="flex gap-2 overflow-x-auto pb-1">
           {GENRES.map(g => (
             <button
-              key={g.id}
-              role="tab"
-              aria-selected={genre === g.id}
-              onClick={() => setGenre(g.id)}
-              className={`flex-shrink-0 px-4 py-1.5 rounded-full text-xs font-body font-500
-                          border transition-all duration-200 whitespace-nowrap
-                          ${genre === g.id
-                            ? 'bg-pulse-cyan/10 border-pulse-cyan/40 text-pulse-cyan'
-                            : 'bg-pulse-card border-pulse-border text-pulse-subtext hover:border-pulse-cyan/20 hover:text-pulse-text'
-                          }`}
+              key={g}
+              onClick={() => setGenre(g)}
+              className="flex-shrink-0 px-4 py-1.5 rounded-full text-xs font-medium
+                         border transition-all duration-200 whitespace-nowrap"
+              style={{
+                background:   genre === g ? 'rgba(0,229,255,0.08)' : '#0D0D1A',
+                borderColor:  genre === g ? 'rgba(0,229,255,0.4)'  : '#1A1A2E',
+                color:        genre === g ? '#00E5FF'               : '#94A3B8',
+              }}
             >
-              {g.label}
+              {g}
             </button>
           ))}
         </div>
       </div>
 
-      {/* ── Results count ─────────────────────────────────────────── */}
-      {!loading && (
-        <p className="text-xs text-pulse-muted font-mono mb-4">
-          Showing <span className="text-pulse-cyan font-600">{filtered.length}</span> games
-          {genre !== 'all' && <> in <span className="text-pulse-text capitalize">{genre}</span></>}
-          {search && <> matching "<span className="text-pulse-text">{search}</span>"</>}
-        </p>
-      )}
+      {/* Count */}
+      <p className="text-xs font-mono mb-4" style={{ color: '#4A4A6A' }}>
+        Showing <span style={{ color: '#00E5FF' }}>{filtered.length}</span> games
+      </p>
 
-      {/* ── Error banner ──────────────────────────────────────────── */}
-      {error && (
-        <div className="flex items-center gap-3 px-4 py-3 mb-6 rounded-xl
-                        bg-pulse-pink/8 border border-pulse-pink/20 text-pulse-pink text-sm font-body"
-          role="alert"
-        >
-          <AlertCircle size={16} className="flex-shrink-0" />
-          <span>Live data unavailable — showing cached data. <button onClick={() => fetchGames()} className="underline ml-1">Retry</button></span>
+      {/* ── Grid ──────────────────────────────────────────────────── */}
+      {view === 'grid' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+          {filtered.map(game => (
+            <GameCard key={`${game.appId}-${game.name}`} game={game} />
+          ))}
         </div>
       )}
 
-      {/* ── Games Grid / List ─────────────────────────────────────── */}
-      <main aria-label="Trending games list" aria-live="polite" aria-busy={loading}>
-
-        {/* Loading skeletons */}
-        {loading && (
-          <div className={view === 'grid'
-            ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5'
-            : 'flex flex-col gap-3'
-          }>
-            {Array.from({ length: 12 }).map((_, i) => (
-              <TrendingCardSkeleton key={i} />
-            ))}
-          </div>
-        )}
-
-        {/* Grid view */}
-        {!loading && view === 'grid' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-            {filtered.map((game, idx) => (
+      {/* ── List ──────────────────────────────────────────────────── */}
+      {view === 'list' && (
+        <div className="flex flex-col gap-2">
+          {filtered.map(game => {
+            const isPos    = game.change?.startsWith('+')
+            const barColor = game.pulseScore >= 85 ? '#00E5FF' :
+                             game.pulseScore >= 65 ? '#A855F7' :
+                             game.pulseScore >= 45 ? '#FFD600' : '#FF2D6B'
+            return (
               <div
-                key={game.appId || game.name}
-                className="animate-entry"
-                style={{ animationDelay: `${Math.min(idx * 0.04, 0.5)}s` }}
+                key={`${game.appId}-${game.name}`}
+                className="flex items-center gap-4 px-4 py-3 rounded-xl transition-all duration-200"
+                style={{ background: '#0D0D1A', border: '1px solid #1A1A2E' }}
+                onMouseEnter={e => e.currentTarget.style.borderColor = 'rgba(0,229,255,0.2)'}
+                onMouseLeave={e => e.currentTarget.style.borderColor = '#1A1A2E'}
               >
-                <TrendingCard {...game} />
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* List view */}
-        {!loading && view === 'list' && (
-          <div role="list" className="flex flex-col gap-2">
-            {/* List header */}
-            <div className="hidden sm:grid grid-cols-[2rem_1fr_6rem_5rem_5rem_5rem] gap-3
-                            px-4 py-2 text-[0.62rem] font-mono tracking-wider text-pulse-muted uppercase">
-              <span>#</span>
-              <span>Game</span>
-              <span className="text-center">Pulse Score</span>
-              <span className="text-right">Playing</span>
-              <span className="text-right">24h Peak</span>
-              <span className="text-right">Change</span>
-            </div>
-
-            {filtered.map((game, idx) => (
-              <div
-                key={game.appId || game.name}
-                className="animate-entry"
-                style={{ animationDelay: `${Math.min(idx * 0.03, 0.5)}s` }}
-              >
-                {/* Full list row */}
-                <div
-                  role="listitem"
-                  className="card grid grid-cols-[2rem_1fr] sm:grid-cols-[2rem_1fr_6rem_5rem_5rem_5rem]
-                             items-center gap-3 px-4 py-3 hover:border-pulse-cyan/20"
-                >
-                  {/* Rank */}
-                  <span className={`font-display text-xs font-700 w-8 h-8 rounded-lg
-                                    flex items-center justify-center border flex-shrink-0
-                                    ${game.rank <= 3
-                                      ? ['bg-[#FFD600]/20 text-[#FFD600] border-[#FFD600]/40',
-                                         'bg-[#C0C0C0]/15 text-[#C0C0C0] border-[#C0C0C0]/40',
-                                         'bg-[#CD7F32]/20 text-[#CD7F32] border-[#CD7F32]/40'][game.rank - 1]
-                                      : 'bg-pulse-card text-pulse-muted border-pulse-border'
-                                    }`}>
-                    {game.rank <= 3 ? ['🥇','🥈','🥉'][game.rank - 1] : game.rank}
-                  </span>
-
-                  {/* Name + tags */}
-                  <div className="flex items-center gap-2 min-w-0">
-                    {game.isHot && <Flame size={12} className="text-pulse-pink flex-shrink-0" />}
-                    <div className="min-w-0">
-                      <div className="font-body text-sm font-600 text-pulse-text truncate">
-                        {game.name}
-                      </div>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        {game.genre && (
-                          <span className="text-[0.6rem] font-mono text-pulse-muted">{game.genre}</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Pulse Score */}
-                  <div className="hidden sm:flex flex-col items-center gap-1">
-                    <span className="font-mono text-xs font-700 text-pulse-cyan">{game.pulseScore}</span>
-                    <div className="pulse-bar-track w-full">
-                      <div
-                        className="pulse-bar-fill"
-                        style={{ width: `${game.pulseScore}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Players */}
-                  <div className="hidden sm:block text-right">
-                    <span className="stat-number text-sm">
-                      {game.playerCount >= 1000
-                        ? `${(game.playerCount / 1000).toFixed(1)}K`
-                        : game.playerCount?.toLocaleString()}
-                    </span>
-                  </div>
-
-                  {/* Peak */}
-                  <div className="hidden sm:block text-right">
-                    <span className="font-mono text-xs text-pulse-subtext">
-                      {game.peakToday >= 1000
-                        ? `${(game.peakToday / 1000).toFixed(1)}K`
-                        : game.peakToday?.toLocaleString()}
-                    </span>
-                  </div>
-
-                  {/* Change */}
-                  <div className="hidden sm:block text-right">
-                    <span className={`font-mono text-xs font-600
-                      ${game.change?.startsWith('+') ? 'text-pulse-green' : 'text-pulse-pink'}`}>
-                      {game.change}
-                    </span>
+                {/* Rank */}
+                <span className="w-7 text-center text-xs font-bold font-mono"
+                      style={{ color: '#4A4A6A' }}>
+                  #{game.rank}
+                </span>
+                {/* Flame */}
+                {game.isHot
+                  ? <Flame size={13} style={{ color: '#FF2D6B', flexShrink: 0 }} />
+                  : <div style={{ width: 13 }} />
+                }
+                {/* Name */}
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-white truncate">{game.name}</div>
+                  <div className="text-[10px] font-mono" style={{ color: '#4A4A6A' }}>{game.genre}</div>
+                </div>
+                {/* Pulse bar */}
+                <div className="hidden sm:flex flex-col items-center gap-1 w-20">
+                  <span className="text-xs font-bold font-mono" style={{ color: barColor }}>{game.pulseScore}</span>
+                  <div className="h-1 w-full rounded-full" style={{ background: '#1A1A2E' }}>
+                    <div className="h-full rounded-full" style={{ width: `${game.pulseScore}%`, background: barColor }} />
                   </div>
                 </div>
+                {/* Players */}
+                <span className="hidden sm:block text-sm font-bold font-mono w-14 text-right"
+                      style={{ color: '#00E5FF' }}>
+                  {fmt(game.playerCount)}
+                </span>
+                {/* Change */}
+                <span className="text-xs font-bold font-mono w-10 text-right"
+                      style={{ color: isPos ? '#39FF14' : '#FF2D6B' }}>
+                  {game.change}
+                </span>
               </div>
-            ))}
-          </div>
-        )}
-
-        {/* Empty state */}
-        {!loading && filtered.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-pulse-card border border-pulse-border
-                            flex items-center justify-center">
-              <Search size={24} className="text-pulse-muted" />
-            </div>
-            <div>
-              <p className="font-display text-sm font-700 text-pulse-text mb-1">No games found</p>
-              <p className="text-xs text-pulse-muted font-body">
-                Try a different search or genre filter
-              </p>
-            </div>
-            <button
-              onClick={() => { setSearch(''); setGenre('all') }}
-              className="btn-outline text-xs py-2"
-            >
-              Clear Filters
-            </button>
-          </div>
-        )}
-      </main>
-
-      {/* ── Footer note ───────────────────────────────────────────── */}
-      {!loading && filtered.length > 0 && (
-        <div className="mt-10 pt-6 border-t border-pulse-border flex flex-col sm:flex-row
-                        items-center justify-between gap-3">
-          <p className="text-xs text-pulse-muted font-body">
-            Data sourced from <span className="text-pulse-subtext">Steam API</span> via SteamSpy.
-            Pulse Score™ is calculated by GamePulse.
-          </p>
-          <div className="flex items-center gap-1.5">
-            <Zap size={12} className="text-pulse-cyan" />
-            <span className="font-mono text-xs text-pulse-subtext">Auto-refreshes every 60s</span>
-          </div>
+            )
+          })}
         </div>
       )}
+
+      {/* Empty state */}
+      {filtered.length === 0 && (
+        <div className="flex flex-col items-center py-20 gap-4 text-center">
+          <Search size={32} style={{ color: '#4A4A6A' }} />
+          <p className="font-bold text-white">No games found</p>
+          <p className="text-sm" style={{ color: '#4A4A6A' }}>Try a different search or genre</p>
+          <button
+            onClick={() => { setSearch(''); setGenre('All') }}
+            className="px-4 py-2 rounded-xl text-sm transition-all duration-200"
+            style={{ border: '1px solid rgba(0,229,255,0.4)', color: '#00E5FF' }}
+          >
+            Clear Filters
+          </button>
+        </div>
+      )}
+
+      {/* Footer */}
+      <div className="mt-10 pt-6 flex justify-between items-center"
+           style={{ borderTop: '1px solid #1A1A2E' }}>
+        <p className="text-xs" style={{ color: '#4A4A6A' }}>
+          Data from SteamSpy API · Pulse Score™ by GamePulse
+        </p>
+        <div className="flex items-center gap-1.5">
+          <Zap size={12} style={{ color: '#00E5FF' }} />
+          <span className="text-xs font-mono" style={{ color: '#94A3B8' }}>Auto-refreshes every 60s</span>
+        </div>
+      </div>
     </div>
   )
 }
